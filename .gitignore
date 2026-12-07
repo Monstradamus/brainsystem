@@ -1,0 +1,21 @@
+# Qt Creator user-specific settings
+*.pro.user
+*.pro.user.*
+.qtcreator/
+
+# qmake build output
+build/
+Makefile
+Makefile.*
+*.o
+*.obj
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*.exe
+
+# IDE and OS files
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

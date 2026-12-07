@@ -1,0 +1,18 @@
+<RCC>
+    <qresource prefix="/">
+        <file>images/application-exit.png</file>
+        <file>images/clear.png</file>
+        <file>images/connect.png</file>
+        <file>images/disconnect.png</file>
+        <file>images/settings.png</file>
+        <file>images/pichome_blue.png</file>
+        <file>images/pichome_red.png</file>
+        <file>images/redboll.png</file>
+        <file>images/info-2-xxl.png</file>
+        <file>images/ButtonCrysDB.png</file>
+        <file>images/ButtonCrysDEV.png</file>
+        <file>images/ButtonCrysDMG.png</file>
+        <file>images/ButtonCrysTR.png</file>
+        <file>images/ButtonCrysY.png</file>
+    </qresource>
+</RCC>
