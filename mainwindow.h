@@ -16,6 +16,7 @@
 #include <QFont>
 #include <QStringList>
 #include <QTimer>
+#include <QSet>
 
 
 namespace Ui {
@@ -39,6 +40,7 @@ private:
     QSerialPort *serial;
     QLabel *status;
     QList<NumberedButton*> textLabel;
+    QSet<int> editedTableCells;
     int numBut=4;
     void clearNumBut();
     DigitalClock DC_main;

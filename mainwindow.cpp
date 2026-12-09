@@ -11,6 +11,10 @@
 #include <QPaintEvent>
 #include <QDir>
 #include <QUrl>
+#include <QColor>
+#include <QFontMetrics>
+#include <QMoveEvent>
+#include <QResizeEvent>
 
 #define CMD_START "#0*"
 #define CMD_STOP "#A*"
@@ -18,15 +22,30 @@
 class NumberedButton : public QWidget
 {
 public:
-    explicit NumberedButton(const QPixmap &image, QWidget *parent = 0)
-        : QWidget(parent), m_image(image)
+    explicit NumberedButton(const QPixmap &image, QWidget *captionLayer)
+        : QWidget(captionLayer), m_image(image), m_captionLabel(new QLabel(captionLayer))
     {
         setMinimumSize(m_image.size());
+        m_captionLabel->hide();
+        m_captionLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     }
 
     void setNumber(const QString &number)
     {
         m_number = number;
+        update();
+    }
+
+    void setCaption(const QString &caption, const QColor &color = Qt::black,
+                    bool bold = false)
+    {
+        if (m_caption == caption && m_captionColor == color && m_captionBold == bold)
+            return;
+
+        m_caption = caption;
+        m_captionColor = color;
+        m_captionBold = bold;
+        updateCaptionLabel();
         update();
     }
 
@@ -51,11 +70,51 @@ protected:
             painter.drawText(QRect(x, y, m_image.width(), m_image.height()),
                              Qt::AlignCenter, m_number);
         }
+
+    }
+
+    void moveEvent(QMoveEvent *event) override
+    {
+        QWidget::moveEvent(event);
+        updateCaptionLabel();
+    }
+
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QWidget::resizeEvent(event);
+        updateCaptionLabel();
     }
 
 private:
+    void updateCaptionLabel()
+    {
+        if (m_caption.isEmpty()) {
+            m_captionLabel->hide();
+            return;
+        }
+
+        const QFont captionFont("Arial", 14, m_captionBold ? QFont::Bold : QFont::Normal);
+        const int imageX = (width() - m_image.width()) / 2;
+        const int imageY = (height() - m_image.height()) / 2;
+        const QPoint labelPosition = mapTo(m_captionLabel->parentWidget(),
+                                           QPoint(imageX + m_image.width() + 8, imageY));
+        const int labelWidth = QFontMetrics(captionFont).horizontalAdvance(m_caption) + 4;
+        m_captionLabel->setFont(captionFont);
+        m_captionLabel->setStyleSheet(QStringLiteral("color: %1;").arg(m_captionColor.name()));
+        m_captionLabel->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
+        m_captionLabel->setText(m_caption);
+        m_captionLabel->setGeometry(labelPosition.x(), labelPosition.y(), labelWidth,
+                                    m_image.height());
+        m_captionLabel->raise();
+        m_captionLabel->show();
+    }
+
     QPixmap m_image;
     QString m_number;
+    QString m_caption;
+    QColor m_captionColor = Qt::black;
+    bool m_captionBold = false;
+    QLabel *m_captionLabel;
 };
 
 
@@ -111,7 +170,7 @@ MainWindow::MainWindow(QWidget *parent) :
        };
 
        const auto addButton = [this](QGridLayout *grid, const QString &imagePath, int row) {
-           NumberedButton *button = new NumberedButton(QPixmap(imagePath));
+           NumberedButton *button = new NumberedButton(QPixmap(imagePath), ui->centralWidget);
            textLabel.append(button);
            grid->addWidget(button, row, 0);
        };
@@ -122,6 +181,12 @@ MainWindow::MainWindow(QWidget *parent) :
        for (int i = 0; i < numBut; ++i) {
            addButton(ui->gL_rightBalls, buttonImages[i], i);
        }
+        connect(ui->tableWidget, &QTableWidget::itemChanged, this,
+                [this](QTableWidgetItem *item) {
+                    if (item)
+                        editedTableCells.insert(item->row() * ui->tableWidget->columnCount()
+                                                + item->column());
+                });
         connect(&DC_main, SIGNAL(startTime()), this, SLOT(startTime()));
         connect(&DC_main, SIGNAL(sec20Time()), this, SLOT(sec20Time()));
         connect(&DC_main, SIGNAL(sec10Time()), this, SLOT(sec10Time()));
@@ -193,28 +258,42 @@ void MainWindow::writeData(const QByteArray &data)
 //! [7]
 void MainWindow::readData()
 {
-    int a;
-    int b;
+    int lastButtonIndex = -1;
     QByteArray data = serial->readLine();
     DC_main.stop();
     playSignal(5);
     for(int i=0; i<data.size(); i++)
     {
         if ((data[i]>='0')&&(data[i]<='7') ){
-            textLabel[data[i]-'0']->setNumber(QString::number(++count));
-            if (data[i]-'0' < 4) a = 0;
-            else a = 1;
-            if (data[i]-'0' < 4) b = data[i]-'0';
-            else b = data[i]-'0'-4;
+            const int buttonIndex = data[i] - '0';
+            lastButtonIndex = buttonIndex;
+            const int displayNumber = ++count;
+            textLabel[buttonIndex]->setNumber(QString::number(displayNumber));
+
+            const int row = buttonIndex % numBut;
+            const int column = buttonIndex / numBut;
+            QTableWidgetItem *item = ui->tableWidget->item(row, column);
+            const QString caption = item ? item->text().trimmed() : QString();
+            const int cellIndex = row * ui->tableWidget->columnCount() + column;
+            if (editedTableCells.contains(cellIndex) && !caption.isEmpty()) {
+                const QColor captionColor = displayNumber == 1
+                        ? QColor(QStringLiteral("#369C52")) : QColor(Qt::black);
+                textLabel[buttonIndex]->setCaption(caption, captionColor, displayNumber == 1);
+            } else {
+                textLabel[buttonIndex]->setCaption(QString());
+            }
         }
     }
      QString StringItem;
-     QTableWidgetItem *pToItem;
-     pToItem  = ui->tableWidget->item(b,a);
-     StringItem=pToItem->text();
-     StringItem = StringItem + "   " + Viewtimer + "мс";
-     ui->listWidget->addItem(StringItem);
-     ui->listWidget->scrollToBottom();
+     if (lastButtonIndex >= 0) {
+         const int row = lastButtonIndex % numBut;
+         const int column = lastButtonIndex / numBut;
+         QTableWidgetItem *item = ui->tableWidget->item(row, column);
+         StringItem = item ? item->text() : QString();
+         StringItem = StringItem + "   " + Viewtimer + "мс";
+         ui->listWidget->addItem(StringItem);
+         ui->listWidget->scrollToBottom();
+     }
 }
 
 void MainWindow::handleError(QSerialPort::SerialPortError error)
@@ -234,7 +313,10 @@ void MainWindow::showStatusMessage(const QString &message)
 void MainWindow::clearNumBut()
 {
     for (int i=0; i<numBut*2; i++)
-    textLabel[i]->setNumber(QString());
+    {
+        textLabel[i]->setNumber(QString());
+        textLabel[i]->setCaption(QString());
+    }
 }
 
 
